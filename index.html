@@ -25,6 +25,9 @@
 (function () {
   var par = new URLSearchParams(location.search);
   var tipo = par.get('t') || '', script = par.get('s') || '';
+  // Link curto (?tipo-codigo): o endereço do script fica cifrado aqui e só o código do link abre.
+  var curto = location.search.match(/^\?([a-z]+)-([a-z0-9]{10})(?:$|[&=])/);
+  var CIFRADO = { sal: 'nLBj0Cypyyf2uc0Kx4tKyg==', iv: 'gQ2+UTvRK7/yx8Ll', dado: 'FZ1CrIBdL5zUZY8S72ytYJvtZkF8RAH+tUf4kO/sMWNR+JNVt6q8aPjaLiTK5YG3eJ+vyXxyim9LGwm/ucc4RYO+0T31FZ0S0j1L8Gu3ERh62izQi4zf8g==' };
   var tela = document.getElementById('tela');
 
   function el(tag, classe, texto) {
@@ -90,9 +93,26 @@
     });
   }
 
-  if (!/^[a-z]+$/.test(tipo) || !/^[\w-]{20,}$/.test(script)) {
-    mostrar(el('h1', '', 'Link incompleto.'), el('p', '', 'Use o link que aparece depois de enviar o formulário.'));
-  } else carregar('');
+  function bytes(b64) { return Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); }); }
+  function abrir(codigo) {
+    var s = crypto.subtle;
+    return s.importKey('raw', new TextEncoder().encode(codigo), 'PBKDF2', false, ['deriveKey']).then(function (k) {
+      return s.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(CIFRADO.sal), iterations: 200000 }, k,
+        { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    }).then(function (k) {
+      return s.decrypt({ name: 'AES-GCM', iv: bytes(CIFRADO.iv) }, k, bytes(CIFRADO.dado));
+    }).then(function (d) { return new TextDecoder().decode(d); });
+  }
+  function comecar() {
+    if (!/^[a-z]+$/.test(tipo) || !/^[\w-]{20,}$/.test(script)) {
+      mostrar(el('h1', '', 'Link incompleto.'), el('p', '', 'Use o link que aparece depois de enviar o formulário.'));
+    } else carregar('');
+  }
+
+  if (curto) {
+    tipo = curto[1];
+    abrir(curto[2]).then(function (id) { script = id; }).catch(function () { script = ''; }).then(comecar);
+  } else comecar();
 })();
 </script>
 </body>
